@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import React, { useCallback, useEffect, useState } from "react";
+import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useDirection } from "@/components/layout/DirectionProvider";
 import { EquipmentItem } from "@/components/catalog/EquipmentCard";
@@ -22,11 +22,11 @@ import {
   AlertTriangle,
 } from "lucide-react";
 
+import { hasReachedDemoRequestLimit } from "@/lib/demo-requests";
 import { DEMO_EQUIPMENT } from "@/lib/demo-data";
 
 export default function EquipmentDetailsPage() {
   const params = useParams();
-  const router = useRouter();
   const { locale, direction, t } = useDirection();
   const [equipment, setEquipment] = useState<EquipmentItem | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -34,48 +34,21 @@ export default function EquipmentDetailsPage() {
 
   // Student loan constraints
   const [hasMaxLoans, setHasMaxLoans] = useState<boolean>(false);
-  const [isDelinquent, setIsDelinquent] = useState<boolean>(false);
+  const isDelinquent = false; // The browser-only demo does not enforce overdue sample loans.
 
   const equipmentId = params?.id as string;
 
-  const fetchDetails = async () => {
-    setIsLoading(true);
-    try {
-      const res = await fetch(`/api/v1/equipment/${equipmentId}`);
-      if (res.ok) {
-        const json = await res.json();
-        if (json.data) {
-          setEquipment(json.data);
-          return;
-        }
-      }
-      // Fallback to demo items
-      const demoItem = DEMO_EQUIPMENT.find((item) => item.id === equipmentId) || DEMO_EQUIPMENT[0];
-      setEquipment(demoItem as unknown as EquipmentItem);
-    } catch {
-      const demoItem = DEMO_EQUIPMENT.find((item) => item.id === equipmentId) || DEMO_EQUIPMENT[0];
-      setEquipment(demoItem as unknown as EquipmentItem);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const fetchDetails = useCallback(() => {
+    const item = DEMO_EQUIPMENT.find(candidate => candidate.id === equipmentId);
+    setEquipment(item ?? null);
+    setIsLoading(false);
+  }, [equipmentId]);
 
-  const fetchLoansQuota = async () => {
+  const fetchLoansQuota = () => {
     try {
-      const res = await fetch("/api/v1/loans");
-      if (res.ok) {
-        const data = await res.json();
-        const loans: any[] = data.data || [];
-        const activeLoans = loans.filter((l) =>
-          ["PENDING_REVIEW", "APPROVED", "CHECKED_OUT"].includes(l.status)
-        );
-        const overdueLoans = loans.filter((l) => l.status === "OVERDUE");
-
-        setHasMaxLoans(activeLoans.length >= 2);
-        setIsDelinquent(overdueLoans.length > 0);
-      }
+      setHasMaxLoans(hasReachedDemoRequestLimit(window.localStorage));
     } catch {
-      // ignore
+      setHasMaxLoans(false);
     }
   };
 
@@ -84,7 +57,7 @@ export default function EquipmentDetailsPage() {
       fetchDetails();
       fetchLoansQuota();
     }
-  }, [equipmentId]);
+  }, [equipmentId, fetchDetails]);
 
   if (isLoading) {
     return (

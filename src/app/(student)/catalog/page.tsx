@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Search, SlidersHorizontal, RefreshCw, AlertTriangle, Layers, PackageCheck, Boxes, Sparkles } from "lucide-react";
+import { hasReachedDemoRequestLimit } from "@/lib/demo-requests";
 import { DEMO_EQUIPMENT, DEMO_CATEGORIES } from "@/lib/demo-data";
 
 interface Category {
@@ -30,13 +31,16 @@ export default function CatalogPage() {
 
   // Student loan constraints
   const [hasMaxLoans, setHasMaxLoans] = useState<boolean>(false);
-  const [isDelinquent, setIsDelinquent] = useState<boolean>(false);
+  const isDelinquent = false; // The browser-only demo does not enforce overdue sample loans.
 
-  const fetchLoansQuota = async () => {
-    const requests = JSON.parse(localStorage.getItem("borrowhub-demo-requests") || "[]");
-    setHasMaxLoans(requests.length >= 2);
-    setIsDelinquent(false);
+  const fetchLoansQuota = () => {
+    try {
+      setHasMaxLoans(hasReachedDemoRequestLimit(window.localStorage));
+    } catch {
+      setHasMaxLoans(false);
+    }
   };
+
 
   const getFilteredDemoData = () => {
     let result = [...DEMO_EQUIPMENT] as EquipmentItem[];

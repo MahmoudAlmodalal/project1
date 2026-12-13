@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useDirection } from "@/components/layout/DirectionProvider";
 import { Button } from "@/components/ui/button";
@@ -21,95 +21,45 @@ import {
   Plus,
 } from "lucide-react";
 
-interface LoanRecord {
-  id: string;
-  durationDays: number;
-  academicJustification: string;
-  status:
-    | "PENDING_REVIEW"
-    | "APPROVED"
-    | "REJECTED"
-    | "CANCELLED"
-    | "EXPIRED"
-    | "CHECKED_OUT"
-    | "RETURNED"
-    | "OVERDUE";
-  requestedAt: string;
-  approvedAt?: string | null;
-  pickupDeadline?: string | null;
-  checkedOutAt?: string | null;
-  expectedReturnDate?: string | null;
-  returnedAt?: string | null;
-  rejectionReason?: string | null;
-  equipment: {
-    id: string;
-    nameAr: string;
-    nameEn: string;
-    imageUrl: string;
-    category?: {
-      nameAr: string;
-      nameEn: string;
-    };
-  };
-}
-
 import { DEMO_STUDENT_LOANS } from "@/lib/demo-data";
+import { cancelDemoRequest, readDemoLoanHistory, type StudentDemoLoan } from "@/lib/demo-requests";
 
 export default function StudentPortalPage() {
   const { locale, direction, t } = useDirection();
-  const [loans, setLoans] = useState<LoanRecord[]>([]);
+  const [loans, setLoans] = useState<StudentDemoLoan[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [cancellingLoanId, setCancellingLoanId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
-  const fetchLoans = async () => {
-    setIsLoading(true);
+  const refreshLoans = useCallback(() => {
     try {
-      const res = await fetch("/api/v1/loans");
-      if (res.ok) {
-        const json = await res.json();
-        if (json.data && json.data.length > 0) {
-          setLoans(json.data);
-        } else {
-          setLoans(DEMO_STUDENT_LOANS as LoanRecord[]);
-        }
-      } else {
-        setLoans(DEMO_STUDENT_LOANS as LoanRecord[]);
-      }
-    } catch (err) {
-      console.warn("Using demo loans data:", err);
-      setLoans(DEMO_STUDENT_LOANS as LoanRecord[]);
+      setLoans(readDemoLoanHistory(window.localStorage));
+    } catch {
+      setLoans(DEMO_STUDENT_LOANS);
     } finally {
       setIsLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchLoans();
   }, []);
 
-  const handleSelfCancel = async (loanId: string) => {
+  useEffect(() => {
+    refreshLoans();
+    window.addEventListener("storage", refreshLoans);
+    return () => window.removeEventListener("storage", refreshLoans);
+  }, [refreshLoans]);
+
+  const handleSelfCancel = (loanId: string) => {
     setActionError(null);
     setActionSuccess(null);
-    setCancellingLoanId(loanId);
 
     try {
-      const res = await fetch(`/api/v1/loans/${loanId}/cancel`, {
-        method: "POST",
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        setActionError(data.message || t("فشل إلغاء الطلب.", "Failed to cancel request."));
-      } else {
-        setActionSuccess(t("تم إلغاء طلب الاستعارة بنجاح.", "Loan request cancelled successfully."));
-        fetchLoans();
+      if (!cancelDemoRequest(window.localStorage, loanId)) {
+        setActionError(t("هذا الطلب غير متاح للإلغاء.", "This request is no longer available to cancel."));
+        return;
       }
+      setLoans(readDemoLoanHistory(window.localStorage));
+      setActionSuccess(t("تم إلغاء الطلب التجريبي.", "Demo request cancelled."));
     } catch {
-      setActionError(t("تعذر الاتصال بالخادم.", "Network error."));
-    } finally {
-      setCancellingLoanId(null);
+      setActionError(t("تعذر تحديث الطلب في المتصفح.", "Could not update browser storage."));
     }
   };
 
@@ -120,7 +70,7 @@ export default function StudentPortalPage() {
   const overdueLoans = loans.filter((l) => l.status === "OVERDUE");
   const completedLoans = loans.filter((l) => l.status === "RETURNED");
 
-  const getStatusBadge = (status: LoanRecord["status"]) => {
+  const getStatusBadge = (status: StudentDemoLoan["status"]) => {
     switch (status) {
       case "PENDING_REVIEW":
         return (
@@ -192,8 +142,8 @@ export default function StudentPortalPage() {
           </h1>
           <p className="text-sm text-muted-foreground mt-1 max-w-2xl leading-relaxed">
             {t(
-              "متابعة حالة طلبات العتاد المعملي، مواعيد الاستلام، المهل الزمنية، وإلغاء الطلبات المعلقة.",
-              "Track equipment requests, pickup windows, return deadlines, and manage pending applications."
+              "تابع أمثلة الاستعارة والطلبات التجريبية اللي حفظتها في هذا المتصفح.",
+              "Review sample loans and manage requests saved in this browser."
             )}
           </p>
         </div>
@@ -315,7 +265,7 @@ export default function StudentPortalPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={fetchLoans}
+            onClick={refreshLoans}
             className="text-xs h-8 px-3 font-medium hover:bg-card"
           >
             {t("تحديث السجل", "Refresh History")}
@@ -419,17 +369,14 @@ export default function StudentPortalPage() {
                 <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-2.5 shrink-0 pt-3 sm:pt-0 border-t sm:border-t-0 border-border/60">
                   {getStatusBadge(loan.status)}
 
-                  {loan.status === "PENDING_REVIEW" && (
+                  {loan.isLocalRequest && loan.status === "PENDING_REVIEW" && (
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={cancellingLoanId === loan.id}
                       onClick={() => handleSelfCancel(loan.id)}
                       className="text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30 h-8 text-xs font-semibold shadow-sm"
                     >
-                      {cancellingLoanId === loan.id
-                        ? t("جارٍ الإلغاء...", "Cancelling...")
-                        : t("إلغاء الطلب (1-نقر)", "Cancel Request")}
+                      {t("إلغاء الطلب", "Cancel request")}
                     </Button>
                   )}
 

@@ -6,14 +6,14 @@ BorrowHub is now a **frontend-only interactive demo** for a university lab equip
 
 - Arabic-first RTL interface with English toggle.
 - Student catalog with search, categories, availability filter, polished equipment cards, and booking modal.
-- Student portal and admin screens for demonstrating the main product flows.
-- Demo booking submissions saved to `localStorage` so the flow works without a server.
+- Student portal and sample admin screens for demonstrating the main product flows. No real equipment is reserved or sent for approval.
+- Catalog bookings appear in the browser-only student portal and can be cancelled there. The two-request limit counts pending demo bookings; cancellation opens another slot.
 - Responsive visual system based on IBM Plex Sans Arabic, Indigo/Violet brand colors, semantic status badges, and accessible controls.
 
 ## Run locally
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
