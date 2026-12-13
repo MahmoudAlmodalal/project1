@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EquipmentItem } from "./EquipmentCard";
+import { DemoRequestLimitError, saveDemoRequest } from "@/lib/demo-requests";
 import { Calendar, Minus, Plus, AlertCircle, CheckCircle2 } from "lucide-react";
 
 interface BookingDialogProps {
@@ -68,14 +69,16 @@ export function BookingDialog({
 
     try {
       await new Promise((resolve) => setTimeout(resolve, 650));
-      const demoRequest = { equipmentId: equipment.id, durationDays, academicJustification: academicJustification.trim(), createdAt: new Date().toISOString() };
-      const existing = JSON.parse(localStorage.getItem("borrowhub-demo-requests") || "[]");
-      localStorage.setItem("borrowhub-demo-requests", JSON.stringify([...existing, demoRequest]));
+      saveDemoRequest(window.localStorage, {
+        equipmentId: equipment.id,
+        durationDays,
+        academicJustification,
+      });
 
       setSuccessMessage(
         t(
-          "تم إرسال طلب الحجز بنجاح! بانتظار اعتماد مسؤول المعمل.",
-          "Booking request submitted successfully! Awaiting admin approval."
+          "تم حفظ الطلب في المتصفح. بتقدر تراجعه من لوحة الطلبات.",
+          "Demo request saved in this browser. Review it in the student portal."
         )
       );
 
@@ -87,8 +90,10 @@ export function BookingDialog({
         onClose();
         if (onSuccess) onSuccess();
       }, 1500);
-    } catch {
-      setErrorMessage(t("تعذر حفظ الطلب التجريبي.", "Could not save demo request."));
+    } catch (error) {
+      setErrorMessage(error instanceof DemoRequestLimitError
+        ? t("ألغِ طلبًا معلقًا قبل إضافة طلب آخر.", "Cancel a pending demo request before adding another.")
+        : t("تعذر حفظ الطلب التجريبي.", "Could not save demo request."));
       setIsSubmitting(false);
     }
   };
